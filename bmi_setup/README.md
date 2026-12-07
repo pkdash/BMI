@@ -85,6 +85,42 @@ complete).
 
 ## Parameter catalogs (`bmi_setup/catalogs/*.json`)
 
+### Why catalogs exist
+
+`Model.set` changes parameters through the wrapper's BMI `set_value`. The
+catalogs don't replace that. They record three things BMI can't tell you:
+
+1. **Which variables are parameters.** BMI has `get_input_var_names` and
+   `get_output_var_names` (forcings and outputs) but no way to list
+   parameters. CFE, Noah-OWP and TOPMODEL accept names like `b`, `satdk` or
+   `szm` in `get_value`/`set_value` without listing them, so the only way to
+   find them is the model's BMI source. `tools/probe_parameters.py` pulls
+   candidate names from that source and keeps only those the library accepts.
+   The catalog stores the result, so users don't need the source.
+2. **Whether setting it after `initialize` matches editing the config.** By
+   the time `set_value` runs, the model may already have computed other values
+   from the original setting, and those keep the old number. A successful
+   `set_value` therefore doesn't guarantee the same results. Example: CFE's
+   `Set_value` for `max_gw_storage` doesn't rescale the groundwater storage it
+   already set up, so outputs differ. The `set_value` field (below) records
+   what `tools/check_equivalence.py` measured.
+3. **Where config-only parameters live.** Some parameters have no BMI variable
+   (all of PET's; some CFE config keys; Noah values in `SOILPARM.TBL`), so they
+   can only be changed in the config. BMI names also often differ from config
+   keys: CFE's BMI `b` is `soil_params.b` in its config. `config_key` and
+   `source` tell the config codecs where to write the value.
+
+`dtype` and `length` come from the library (`get_var_type`,
+`get_var_nbytes`). They're stored so `bmi_setup` can detect a library that has
+changed since its catalog was made.
+
+There's one catalog per model because each model exposes different names and
+behaves differently after `initialize`. ngen's `model_params` has the same
+limitation: it calls `set_value` after `initialize` and assumes the result
+matches a config edit, which isn't true for CFE's `max_gw_storage`.
+
+### Catalog fields
+
 Each entry is keyed by its BMI name, or by its config key for config-only
 parameters.
 
