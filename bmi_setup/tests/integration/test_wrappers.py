@@ -27,7 +27,7 @@ from cases import NoahSetup, cases_for, configured, make_setup
 
 pytestmark = pytest.mark.wrappers
 
-MODELS = ["cfe", "noah", "pet", "topmodel", "smp", "sft"]
+MODELS = ["cfe", "noah", "pet", "topmodel", "smp", "sft", "lasam"]
 CHECKED_STATUSES = ("equivalent", "unexercised", "differs")
 
 

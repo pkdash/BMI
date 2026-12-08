@@ -1,0 +1,122 @@
+{
+  "model": "lasam",
+  "codec": "KeyValueConfig",
+  "library": "NOAA-OWP/LGAR-C @ 50f9972 src/bmi_lgar.cxx",
+  "note": "Probed with an ngiab-data-preprocess 5.0.0 CASAM config (config/cat_config/CASAM/<cat>.input). Parameters come in groups that LASAM checks at initialization: a_con_res, b_con_res and frac_to_CR all or none; a_con_res_slow, b_con_res_slow and frac_slow all or none; interflow_psi_threshold and interflow_factor both or neither. NGIAB's template sets none of them, so set a whole group in one set() call; otherwise the appended key fails initialization, which validate() reports. With log_mode=true in the config, a_con_res, a_con_res_slow and both interflow parameters are read as log10 values. Left out: the per-layer soil parameters (van_genuchten_*, smcmax_*, smcmin_*, hydraulic_conductivity_*), which come from soil_params_file by layer_soil_type and whose derived values LASAM does not recompute; the legacy aliases a, b, a_slow, b_slow, lateral_flow_psi_threshold and lateral_flow_factor; and soil_storage_model and van_genuchten_m_*, which the library lists but cannot read.",
+  "parameters": {
+    "field_capacity": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "cm",
+      "config_key": "field_capacity_psi",
+      "set_value": "untested",
+      "note": "capillary head at field capacity, used for AET; 340.9 cm for most soils, 103.3 cm for sands"
+    },
+    "ponded_depth_max": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "cm",
+      "config_key": "ponded_depth_max",
+      "config_default": 0.0,
+      "set_value": "untested",
+      "note": "maximum surface ponding unavailable for runoff; negative values are read as 0"
+    },
+    "a_con_res": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "cm^(1-b_con_res) h-1",
+      "config_key": "a_con_res",
+      "config_default": 0.0,
+      "set_value": "untested",
+      "note": "nonlinear conceptual reservoir coefficient; set with b_con_res and frac_to_CR"
+    },
+    "b_con_res": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "b_con_res",
+      "config_default": 0.0,
+      "set_value": "untested",
+      "note": "nonlinear conceptual reservoir exponent; set with a_con_res and frac_to_CR"
+    },
+    "frac_to_CR": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "frac_to_CR",
+      "config_default": 0.0,
+      "set_value": "untested",
+      "note": "fraction of surface water bypassed to the nonlinear reservoir; 0 disables the reservoir. Set with a_con_res and b_con_res"
+    },
+    "a_con_res_slow": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "cm^(1-b_con_res_slow) h-1",
+      "config_key": "a_con_res_slow",
+      "config_default": 0.0,
+      "set_value": "untested",
+      "note": "second (slow) reservoir coefficient; set with b_con_res_slow and frac_slow"
+    },
+    "b_con_res_slow": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "b_con_res_slow",
+      "config_default": 0.0,
+      "set_value": "untested",
+      "note": "second (slow) reservoir exponent; set with a_con_res_slow and frac_slow"
+    },
+    "frac_slow": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "frac_slow",
+      "config_default": 0.0,
+      "set_value": "untested",
+      "note": "fraction of the reservoir input sent to the slow reservoir; 0 disables it. Set with a_con_res_slow and b_con_res_slow"
+    },
+    "spf_factor": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "spf_factor",
+      "config_default": 0.98,
+      "set_value": "untested",
+      "note": "simple preferential flow: surface water bypasses to the reservoir when the top wetting front exceeds spf_factor * theta_e"
+    },
+    "interflow_psi_threshold": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "cm",
+      "config_key": "interflow_psi_threshold",
+      "config_default": 0.0,
+      "set_value": "untested",
+      "note": "a wetting front contributes interflow when its capillary head is at or below this; set with interflow_factor"
+    },
+    "interflow_factor": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "interflow_factor",
+      "config_default": 0.0,
+      "set_value": "untested",
+      "note": "multiplier on K(theta) for wetting-front interflow; set with interflow_psi_threshold"
+    },
+    "wilting_point_psi": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "cm",
+      "config_key": "wilting_point_psi",
+      "set_value": "none",
+      "note": "capillary head at the wilting point; 15495 cm (15 atm) recommended"
+    },
+    "initial_psi": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "cm",
+      "config_key": "initial_psi",
+      "set_value": "none",
+      "note": "initial capillary head of the whole soil column"
+    }
+  }
+}

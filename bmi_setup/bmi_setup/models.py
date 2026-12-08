@@ -28,7 +28,7 @@ MODELS: Dict[str, ModelSpec] = {s.key: s for s in (
     ModelSpec("noah", "pymt_noah_owp", "NOAH_OWP", "NamelistConfig", "noah.json"),
     ModelSpec("pet", "pymt_pet", "PET", "KeyValueConfig", "pet.json"),
     ModelSpec("topmodel", "pymt_topmodel", "TOPMODEL", "TopmodelConfig", "topmodel.json"),
-    ModelSpec("lasam", "pymt_lasam", "LASAM"),
+    ModelSpec("lasam", "pymt_lasam", "LASAM", "KeyValueConfig", "lasam.json"),
     ModelSpec("sac_sma", "pymt_sac_sma", "SAC_SMA"),
     ModelSpec("sft", "pymt_sft", "SFT", "KeyValueConfig", "sft.json"),
     ModelSpec("smp", "pymt_smp", "SMP", "KeyValueConfig", "smp.json"),

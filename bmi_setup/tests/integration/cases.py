@@ -4,7 +4,7 @@ Locations come from the same environment variables as
 ``common/tests/test_native_models.py``:
 
     PYMT_CFE_CONFIG, PYMT_NOAH_OWP_CONFIG, PYMT_PET_CONFIG, PYMT_TOPMODEL_CONFIG,
-    PYMT_SMP_CONFIG, PYMT_SFT_CONFIG
+    PYMT_SMP_CONFIG, PYMT_SFT_CONFIG, PYMT_LASAM_CONFIG
     PYMT_<KEY>_WORKDIR      optional; directory the config's relative paths are
                             resolved from (default: the config's directory)
     BMI_SETUP_FORCING_CSV   hourly forcing CSV with AORC column names, as ngen
@@ -31,7 +31,7 @@ from bmi_setup import KeyValueConfig, NamelistConfig, TopmodelConfig, load_catal
 from bmi_setup.verify import check_equivalence
 
 ENV_KEY = {"cfe": "CFE", "noah": "NOAH_OWP", "pet": "PET", "topmodel": "TOPMODEL",
-           "smp": "SMP", "sft": "SFT"}
+           "smp": "SMP", "sft": "SFT", "lasam": "LASAM"}
 STEPS = 720
 
 

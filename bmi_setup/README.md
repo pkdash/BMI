@@ -43,7 +43,8 @@ from this repository; see each model's `QUICKSTART.md`). Install with
 | `topmodel` | `pymt_topmodel.TOPMODEL` | `TopmodelConfig` | yes |
 | `smp` | `pymt_smp.SMP` | `KeyValueConfig` | yes |
 | `sft` | `pymt_sft.SFT` | `KeyValueConfig` | yes |
-| `lasam`, `sac_sma`, `snow17`, `ueb` | `pymt_<key>` | — | no |
+| `lasam` | `pymt_lasam.LASAM` | `KeyValueConfig` | yes |
+| `sac_sma`, `snow17`, `ueb` | `pymt_<key>` | — | no |
 
 Keys match the model keys in ngen's `tools/bmi-wrappers/wrappers.json`. Models
 without a catalog can still be opened with `open_model`; they have no parameter
@@ -189,6 +190,18 @@ Current results:
   - SFT's `soil_params.quartz` and `bottom_boundary_temp` are config-only.
     `bottom_boundary_temp` has a `config_default` (275.15 K), so it is appended
     to a config that leaves it out.
+- **LASAM**
+  - **Untested:** 11 model-wide scalars (`field_capacity`, `ponded_depth_max`,
+    the two nonlinear reservoirs, `spf_factor`, the two interflow parameters).
+    All have config keys, so they are edited in the config. LASAM ignores
+    SetValue unless the config has `calib_params=true`, and then does not
+    recompute derived values, so the config route is the only safe one.
+  - NGIAB's CASAM template leaves out every one but `field_capacity_psi` and
+    `ponded_depth_max`; the others have a `config_default` and are appended.
+    The reservoir parameters and the interflow pair must be set as groups
+    (see the catalog `note`), or LASAM fails to initialize.
+  - `wilting_point_psi` and `initial_psi` are config-only. The per-layer soil
+    parameters are left out.
 
 ### Updating a catalog
 
@@ -264,7 +277,7 @@ it has no header fields (`codec`, `library`), and its `_draft` and
 
 ## Config codecs
 
-`KeyValueConfig` (CFE, PET, SMP, SFT), `NamelistConfig` (Noah-OWP) and `TopmodelConfig`
+`KeyValueConfig` (CFE, PET, SMP, SFT, LASAM), `NamelistConfig` (Noah-OWP) and `TopmodelConfig`
 (the `.run` file plus `params.dat`) share one interface: `read`, `keys`, `get`,
 `set`, `to_text`, `write`.
 
@@ -288,6 +301,9 @@ export PYMT_NOAH_OWP_CONFIG=data/gauge_01073000/NOAH/cat-11223.input PYMT_NOAH_O
 export PYMT_TOPMODEL_CONFIG=data/topmod.run PYMT_TOPMODEL_WORKDIR=/path/to/topmodel
 export PYMT_SMP_CONFIG=/path/to/ngen/extern/SoilMoistureProfiles/SoilMoistureProfiles/configs/config_conceptual.txt
 export PYMT_SFT_CONFIG=/path/to/ngen/extern/SoilFreezeThaw/SoilFreezeThaw/configs/laramie_config.txt
+# soil_params_file must exist: point an NGIAB CASAM config at LGAR-C/data/vG_default_params.dat
+export PYMT_LASAM_CONFIG=/path/to/cat-XXXX.input
+export PYMT_LASAM_WORKDIR=/path/to/ngen/extern/lgar-c/LGAR-C
 export BMI_SETUP_FORCING_CSV=/path/to/ngen/data/forcing/cat-27_2015-12-01\ 00_00_00_2015-12-30\ 23_00_00.csv
 python -m pytest bmi_setup/tests/integration -m wrappers -v
 ```
