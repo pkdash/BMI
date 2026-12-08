@@ -146,7 +146,7 @@ def merge(key: str, drafted: dict):
                       file=sys.stderr)
         # A numeric length comes from the library, so the probe's wins; a
         # config-dependent length (a key name such as "nsoil") is reviewed.
-        kept = ("config_key", "set_value", "source")
+        kept = ("config_key", "config_default", "set_value", "source")
         if isinstance(entry.get("length"), str):
             kept += ("length",)
         if reviewed_units:

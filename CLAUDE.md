@@ -72,7 +72,7 @@ To test end to end after changing anything that affects the wrappers (`common/`,
 
 - **What it contains:** `open_model`/`Model` (safe lifecycle, scalar broadcast), per-model parameter catalogs in `bmi_setup/catalogs/*.json`, and config codecs (`KeyValueConfig`, `NamelistConfig`, `TopmodelConfig`).
 - **Why catalogs exist:** BMI can't list parameters, can't tell you whether `set_value` after `initialize` matches a config edit, and doesn't cover config-only parameters. The reasons are in "Why catalogs exist" in `bmi_setup/README.md`.
-- **Catalog changes:** draft with `bmi_setup/tools/probe_parameters.py`, then classify with `bmi_setup/tools/check_equivalence.py`. Don't hand-edit `set_value` statuses without rerunning the comparison.
+- **Catalog changes:** draft with `bmi_setup/tools/probe_parameters.py`, then classify with `bmi_setup/tools/check_equivalence.py`. Don't hand-edit `set_value` statuses without rerunning the comparison. ngen's `ngen_bmi` edits the config for every parameter with a `config_key`, so for those the reviewed `config_key` (and `config_default`, for keys a model reads with a default) matters more than the status; the status decides only BMI-only parameters.
 - **Unit tests:** `python -m pytest bmi_setup/tests --ignore=bmi_setup/tests/integration`.
 - **Integration tests:** `python -m pytest bmi_setup/tests/integration -m wrappers`. They need the wrappers plus the `PYMT_<KEY>_CONFIG` and `BMI_SETUP_FORCING_CSV` env vars; see `bmi_setup/README.md`.
 

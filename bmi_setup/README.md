@@ -119,6 +119,16 @@ behaves differently after `initialize`. ngen's `model_params` has the same
 limitation: it calls `set_value` after `initialize` and assumes the result
 matches a config edit, which isn't true for CFE's `max_gw_storage`.
 
+BMI's `initialize` takes only a config file, and BMI has no call that makes a
+model recompute what it derives from a parameter, so a config edit is the one
+way to change a parameter that is right for every model. Tools built on the
+catalogs should therefore edit the config whenever there is a `config_key`,
+and use `set_value` after `initialize` only for parameters that have none.
+ngen's `ngen_bmi` does this. For it, items 1 and 3 above decide every
+parameter with a config key, `Model.get` reads back the edited value as a
+check, and item 2 (the `set_value` status) matters only for BMI-only
+parameters such as Noah-OWP's.
+
 ### Catalog fields
 
 Each entry is keyed by its BMI name, or by its config key for config-only
@@ -129,13 +139,16 @@ parameters.
 | `dtype`, `length` | as the library reports them. `length` may name a config key when it depends on the config (Noah: `"nsoil"`), or be `null` for a config-only list of any length |
 | `units` | from the library or the config file, where known; filled in by review when the library reports none (`"1"` if dimensionless) |
 | `config_key` | the key in the model's own config (for its codec) that sets the same value, or `null` |
+| `config_default` | optional: the value the model uses when `config_key` is absent. Give it only when the model reads the key with a default, so that a tool may append the key to a config that leaves it out |
 | `source` | where the value is read from when it is not the config (Noah: `SOILPARM.TBL:MAXSMC`) |
 | `set_value` | see below |
 | `note` | free text for reviewers |
 
 `set_value` says how setting the parameter through BMI after `initialize`
 compares with putting the same value in the config. This is what ngen's
-`model_params` does.
+`model_params` does. A tool that edits the config whenever there is a
+`config_key` (as `ngen_bmi` does) needs the status only for parameters
+without one.
 
 | Value | Meaning |
 |---|---|

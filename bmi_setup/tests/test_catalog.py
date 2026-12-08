@@ -22,6 +22,18 @@ def test_parameter_rules():
     assert not p.bmi and not p.safe_to_set
 
 
+def test_config_default():
+    with pytest.raises(ValueError, match="needs a config_key"):
+        Parameter("x", set_value="untested", dtype="float64", config_default=1.0)
+    with pytest.raises(ValueError, match="number"):
+        Parameter("x", set_value="none", config_key="x", config_default="1.0")
+    p = Parameter("x", set_value="untested", dtype="float64", config_key="x", config_default=0.5)
+    row = p.as_dict()
+    assert row["config_default"] == 0.5
+    assert list(row).index("config_default") == list(row).index("config_key") + 1
+    assert "config_default" not in Parameter("y", set_value="none", config_key="y").as_dict()
+
+
 def test_roundtrip(tmp_path):
     cat = load_catalog("cfe")
     cat.write(tmp_path / "c.json")

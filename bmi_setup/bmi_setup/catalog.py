@@ -23,6 +23,11 @@ Entry fields:
     The key that sets the same value in the model's own init config, for the
     codec named by the model's spec, or ``null`` when the parameter can only
     be reached through BMI.
+``config_default``
+    Optional: the value the model uses when ``config_key`` is absent from its
+    config. Present only when the model reads the key with a default; a tool
+    that edits configs may then append the key instead of failing on a config
+    that leaves it out (LASAM's NGIAB configs omit ``a_con_res``, for example).
 ``source``
     Optional: where the value comes from when it is not ``config_key``
     (e.g. Noah's ``SOILPARM.TBL`` columns).
@@ -75,6 +80,7 @@ class Parameter:
     config_key: Optional[str] = None
     source: Optional[str] = None
     note: Optional[str] = None
+    config_default: Union[int, float, List, None] = None
 
     def __post_init__(self):
         if self.set_value not in STATUSES:
@@ -84,6 +90,14 @@ class Parameter:
             raise ValueError(f"{self.name}: a config-only parameter needs a config_key")
         if self.bmi and not self.dtype:
             raise ValueError(f"{self.name}: a BMI parameter needs a dtype")
+        if self.config_default is not None:
+            if not self.config_key:
+                raise ValueError(f"{self.name}: config_default needs a config_key")
+            values = self.config_default if isinstance(self.config_default, list) else [
+                self.config_default]
+            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values):
+                raise ValueError(f"{self.name}: config_default must be a number or a list of "
+                                 f"numbers, got {self.config_default!r}")
 
     @property
     def bmi(self) -> bool:
@@ -95,7 +109,8 @@ class Parameter:
         """True when setting it after ``initialize`` is proven to match a config edit."""
         return self.set_value == "equivalent"
 
-    _ORDER = ("name", "dtype", "length", "units", "config_key", "source", "set_value", "note")
+    _ORDER = ("name", "dtype", "length", "units", "config_key", "config_default", "source",
+              "set_value", "note")
 
     def as_dict(self) -> Dict:
         # length is always kept: null means "any length", and omitting it means 1.
