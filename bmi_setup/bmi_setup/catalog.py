@@ -13,8 +13,10 @@ Entry fields:
 ``dtype``, ``length``
     As the library reports them (``get_var_type``; ``get_var_nbytes //
     get_var_itemsize``). ``length`` may be the name of a config key when it
-    depends on the config (Noah's soil layers: ``"nsoil"``), or ``null`` for a
-    config-only list of free length.
+    depends on the config. Usually that key's value is the count (Noah's soil
+    layers: ``"nsoil"``). When it is the parameter's own ``config_key`` (SMP's
+    per-layer ``"soil_params.smcmax"``), the count is the number of values
+    already in that key. ``null`` means a config-only list of free length.
 ``units``
     From ``get_var_units`` (BMI entries), or the config's own unit. When the
     library reports none, the reviewer fills it in (``"1"`` if dimensionless),

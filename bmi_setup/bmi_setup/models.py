@@ -30,8 +30,8 @@ MODELS: Dict[str, ModelSpec] = {s.key: s for s in (
     ModelSpec("topmodel", "pymt_topmodel", "TOPMODEL", "TopmodelConfig", "topmodel.json"),
     ModelSpec("lasam", "pymt_lasam", "LASAM"),
     ModelSpec("sac_sma", "pymt_sac_sma", "SAC_SMA"),
-    ModelSpec("sft", "pymt_sft", "SFT"),
-    ModelSpec("smp", "pymt_smp", "SMP"),
+    ModelSpec("sft", "pymt_sft", "SFT", "KeyValueConfig", "sft.json"),
+    ModelSpec("smp", "pymt_smp", "SMP", "KeyValueConfig", "smp.json"),
     ModelSpec("snow17", "pymt_snow17", "SNOW17"),
     ModelSpec("ueb", "pymt_ueb", "UEB"),
 )}

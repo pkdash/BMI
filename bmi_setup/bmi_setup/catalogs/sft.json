@@ -1,0 +1,49 @@
+{
+  "model": "sft",
+  "codec": "KeyValueConfig",
+  "library": "NOAA-OWP/SoilFreezeThaw @ bddfef8 src/bmi_soil_freeze_thaw.cxx",
+  "note": "SFT also accepts the short keys (smcmax=, b=, satpsi=, quartz=); config_key is the soil_params.* form that the sample configs use. A config that has both forms is not supported, because only one is edited. Probed with configs/laramie_config.txt. ice_fraction_scheme_bmi is left out: SFT overwrites it every step.",
+  "parameters": {
+    "smcmax": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "soil_params.smcmax",
+      "set_value": "untested",
+      "note": "porosity (maximum soil moisture content); one value for the whole column"
+    },
+    "b": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "soil_params.b",
+      "set_value": "untested",
+      "note": "Clapp-Hornberger pore size distribution index"
+    },
+    "satpsi": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "m",
+      "config_key": "soil_params.satpsi",
+      "set_value": "untested",
+      "note": "saturated capillary head"
+    },
+    "quartz": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "soil_params.quartz",
+      "set_value": "none",
+      "note": "quartz fraction of the soil, used for thermal conductivity"
+    },
+    "bottom_boundary_temp": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "K",
+      "config_key": "bottom_boundary_temp",
+      "config_default": 275.15,
+      "set_value": "none",
+      "note": "constant soil temperature at the bottom of the column; SFT uses 275.15 K when the key is absent (soil_freeze_thaw.cxx), as in configs/laramie_config.txt"
+    }
+  }
+}

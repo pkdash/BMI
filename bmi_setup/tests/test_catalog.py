@@ -45,7 +45,7 @@ def test_unknown_names():
     with pytest.raises(KeyError, match="no parameter"):
         load_catalog("cfe")["nope"]
     with pytest.raises(KeyError, match="no parameter catalog"):
-        load_catalog("sft")
+        load_catalog("snow17")
     with pytest.raises(KeyError, match="unknown model"):
         load_catalog("nope")
 

@@ -41,7 +41,9 @@ from this repository; see each model's `QUICKSTART.md`). Install with
 | `noah` | `pymt_noah_owp.NOAH_OWP` | `NamelistConfig` | yes |
 | `pet` | `pymt_pet.PET` | `KeyValueConfig` | yes (config only) |
 | `topmodel` | `pymt_topmodel.TOPMODEL` | `TopmodelConfig` | yes |
-| `lasam`, `sac_sma`, `sft`, `smp`, `snow17`, `ueb` | `pymt_<key>` | — | no |
+| `smp` | `pymt_smp.SMP` | `KeyValueConfig` | yes |
+| `sft` | `pymt_sft.SFT` | `KeyValueConfig` | yes |
+| `lasam`, `sac_sma`, `snow17`, `ueb` | `pymt_<key>` | — | no |
 
 Keys match the model keys in ngen's `tools/bmi-wrappers/wrappers.json`. Models
 without a catalog can still be opened with `open_model`; they have no parameter
@@ -136,7 +138,7 @@ parameters.
 
 | Field | Meaning |
 |---|---|
-| `dtype`, `length` | as the library reports them. `length` may name a config key when it depends on the config (Noah: `"nsoil"`), or be `null` for a config-only list of any length |
+| `dtype`, `length` | as the library reports them. `length` may name a config key when it depends on the config: usually a key whose value is the count (Noah: `"nsoil"`), or the parameter's own `config_key`, meaning as many values as that key already holds (SMP's per-layer `smcmax`). `null` means a config-only list of any length |
 | `units` | from the library or the config file, where known; filled in by review when the library reports none (`"1"` if dimensionless) |
 | `config_key` | the key in the model's own config (for its codec) that sets the same value, or `null` |
 | `config_default` | optional: the value the model uses when `config_key` is absent. Give it only when the model reads the key with a default, so that a tool may append the key to a config that leaves it out |
@@ -180,6 +182,13 @@ Current results:
   - **Requires a TOPMODEL library with the `Get_var_nbytes` parameter fix.**
     Without it, stand-alone configs report one value per time step for each
     parameter, so the catalog check fails, as intended.
+- **SMP** and **SFT**
+  - **Untested:** `smcmax`, `b`, `satpsi`. They have config keys, so config
+    editors such as `ngen_bmi` change them in the config, and no equivalence
+    run is needed.
+  - SFT's `soil_params.quartz` and `bottom_boundary_temp` are config-only.
+    `bottom_boundary_temp` has a `config_default` (275.15 K), so it is appended
+    to a config that leaves it out.
 
 ### Updating a catalog
 
@@ -255,12 +264,12 @@ it has no header fields (`codec`, `library`), and its `_draft` and
 
 ## Config codecs
 
-`KeyValueConfig` (CFE, PET), `NamelistConfig` (Noah-OWP) and `TopmodelConfig`
+`KeyValueConfig` (CFE, PET, SMP, SFT), `NamelistConfig` (Noah-OWP) and `TopmodelConfig`
 (the `.run` file plus `params.dat`) share one interface: `read`, `keys`, `get`,
 `set`, `to_text`, `write`.
 
 - They change only the value of the keys you set. Comments, ordering, spacing,
-  CFE unit suffixes, untouched lines and `\r\n` line endings are written back
+  CFE and SFT unit suffixes, untouched lines and `\r\n` line endings are written back
   byte-for-byte.
 - Numbers are written with `repr`, which reads back as exactly the same double
   in C and Fortran.
@@ -277,6 +286,8 @@ export PYMT_CFE_CONFIG=.../cat-11223_bmi_config_cfe_pass.txt
 export PYMT_PET_CONFIG=.../cat-11223_pet_config.txt
 export PYMT_NOAH_OWP_CONFIG=data/gauge_01073000/NOAH/cat-11223.input PYMT_NOAH_OWP_WORKDIR=/path/to/ngen
 export PYMT_TOPMODEL_CONFIG=data/topmod.run PYMT_TOPMODEL_WORKDIR=/path/to/topmodel
+export PYMT_SMP_CONFIG=/path/to/ngen/extern/SoilMoistureProfiles/SoilMoistureProfiles/configs/config_conceptual.txt
+export PYMT_SFT_CONFIG=/path/to/ngen/extern/SoilFreezeThaw/SoilFreezeThaw/configs/laramie_config.txt
 export BMI_SETUP_FORCING_CSV=/path/to/ngen/data/forcing/cat-27_2015-12-01\ 00_00_00_2015-12-30\ 23_00_00.csv
 python -m pytest bmi_setup/tests/integration -m wrappers -v
 ```
