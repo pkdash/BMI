@@ -27,9 +27,10 @@ What it does:
 BMI entries are drafted as ``"set_value": "untested"``. Run
 ``tools/check_equivalence.py`` to classify them. With ``--merge`` the packaged
 catalog's reviewed fields (``config_key``, ``set_value``, ``source``, and a
-config-dependent ``length``) are kept, old and new notes are both kept, and
-differences in dtype/length/units are reported on stderr. A numeric ``length``
-and the dtype and units are taken from the library.
+config-dependent ``length``, and ``units`` the library does not report) are
+kept, old and new notes are both kept, and differences in dtype/length/units are
+reported on stderr. A numeric ``length``, the dtype, and any units the library
+reports are taken from the library.
 """
 
 from __future__ import annotations
@@ -132,7 +133,13 @@ def merge(key: str, drafted: dict):
             print(f"! {name}: in the catalog but no longer found in the library", file=sys.stderr)
             merged[name] = entry
             continue
+        # Units the library does not report (CFE reports none for its
+        # parameters) are filled in by review; keep them. Units the library
+        # does report win, and a change is reported below.
+        reviewed_units = entry.get("units") is not None and new.get("units") is None
         for field in ("dtype", "length", "units"):
+            if field == "units" and reviewed_units:
+                continue
             if field in entry and entry[field] != new.get(field) and not (
                     field == "length" and isinstance(entry[field], str)):
                 print(f"! {name}: {field} changed {entry[field]!r} -> {new.get(field)!r}",
@@ -142,6 +149,8 @@ def merge(key: str, drafted: dict):
         kept = ("config_key", "set_value", "source")
         if isinstance(entry.get("length"), str):
             kept += ("length",)
+        if reviewed_units:
+            kept += ("units",)
         merged[name] = {**new, **{k: entry[k] for k in kept if k in entry}}
         notes = [n for n in (entry.get("note"), new.get("note")) if n]
         if notes:

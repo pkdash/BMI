@@ -16,7 +16,9 @@ Entry fields:
     depends on the config (Noah's soil layers: ``"nsoil"``), or ``null`` for a
     config-only list of free length.
 ``units``
-    From ``get_var_units`` (BMI entries), or the config's own unit.
+    From ``get_var_units`` (BMI entries), or the config's own unit. When the
+    library reports none, the reviewer fills it in (``"1"`` if dimensionless),
+    and ``probe_parameters.py --merge`` keeps it.
 ``config_key``
     The key that sets the same value in the model's own init config, for the
     codec named by the model's spec, or ``null`` when the parameter can only

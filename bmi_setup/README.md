@@ -127,7 +127,7 @@ parameters.
 | Field | Meaning |
 |---|---|
 | `dtype`, `length` | as the library reports them. `length` may name a config key when it depends on the config (Noah: `"nsoil"`), or be `null` for a config-only list of any length |
-| `units` | from the library or the config file, where known |
+| `units` | from the library or the config file, where known; filled in by review when the library reports none (`"1"` if dimensionless) |
 | `config_key` | the key in the model's own config (for its codec) that sets the same value, or `null` |
 | `source` | where the value is read from when it is not the config (Noah: `SOILPARM.TBL:MAXSMC`) |
 | `set_value` | see below |
@@ -181,6 +181,64 @@ python bmi_setup/tools/check_equivalence.py cfe [--update]
 The comparison cases are in `tests/integration/cases.py`. Each case uses ×1.5
 of the current value unless listed in `OVERRIDES`, plus the config switches that
 make a parameter matter at all (`BASE_EDITS`, e.g. the Xinanjiang scheme).
+
+Update a catalog when the model's library changes (for example, a submodule
+bump), when a `config_key` turns out to be wrong, or when a parameter is
+missing. Users never edit catalogs: they set parameters through `Model`.
+
+### Reviewing a draft
+
+Keep the model's BMI source (for CFE, `bmi_cfe.c`: `Get_value_ptr`, `Set_value`
+and the config parser) open while you review. The draft is not a drop-in file:
+it has no header fields (`codec`, `library`), and its `_draft` and
+`_config_only_candidates` keys don't belong in the catalog.
+
+1. **Read the probe's stderr.**
+   - `! <name>: dtype|length|units changed A -> B`: the library changed. Take
+     the new value unless the old one was a reviewed config-dependent `length`
+     (kept automatically).
+   - `! <name>: in the catalog but no longer found in the library`: the
+     variable was removed or renamed. Find the new name in the source, or delete
+     the entry.
+   - `+ <name>: new in the library`: a new parameter; review it like any entry
+     below.
+2. **Check every `config_key`.**
+   - `null` with `several config keys match by value` in `note`: pick the key
+     the parser actually assigns to the variable `Get_value_ptr` returns for
+     this name.
+   - `null` with no note: the value matched no config key. Find the key in the
+     parser, or leave `null` if the parameter is reachable only through BMI.
+   - A key from a value match can be a coincidence (two parameters with the
+     same value). Confirm it in the parser.
+   - If the parser accepts several spellings, use the one in current example
+     configs, not a deprecated alias. The catalog stores only one, and an edit
+     to a config that uses another spelling fails with `KeyError`.
+   - Check the parser does no unit conversion between the config and the
+     variable. If it does, a config edit and `set_value` are not the same
+     value.
+3. **Move config-only parameters in.** `_config_only_candidates` lists numeric
+   config keys no BMI variable matched. Add the real parameters to `parameters`
+   under their config key, with `"set_value": "none"`, `config_key`, `units`
+   and, for lists, `length` (`null` if any length). Skip switches, paths and
+   time settings.
+4. **Fill units.** For each `units: null`, record the unit from the model's
+   docs or source, or `"1"` if dimensionless, so `null` means only "not
+   reviewed". `--merge` keeps units the library doesn't report. If the docs and
+   the code disagree, record what the code uses and say so in `note`.
+5. **Write notes for what the comparison can't see.** For example, if
+   `Set_value` resets state as a side effect (CFE re-runs
+   `init_soil_reservoir` for the soil parameters), or has a special case (CFE
+   rescales groundwater storage only for `storage_max_m`).
+6. **Leave `set_value` alone.** New BMI entries arrive as `untested`. Copy the
+   reviewed entries into the catalog, then run `check_equivalence.py <model>
+   --update`. Rerun it for any entry whose `config_key` changed. If a status
+   comes out `unexercised` because the test config never uses the parameter,
+   add a `BASE_EDITS` or `OVERRIDES` entry in `tests/integration/cases.py` and
+   rerun.
+7. **Check and commit.** Run the unit tests (they load every catalog) and, where
+   the wrappers are installed, the integration tests. Review `git diff` on the
+   catalog before committing, and update "Current results" above if any status
+   changed.
 
 ## Config codecs
 

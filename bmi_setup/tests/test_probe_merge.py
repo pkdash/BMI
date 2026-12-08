@@ -30,3 +30,21 @@ def test_merge_takes_library_length_and_keeps_both_notes(monkeypatch, capsys):
                                    "set_value of the current value did not read back unchanged")
     assert merged["layers"]["length"] == "nsoil"            # config-dependent: reviewed
     assert "length changed 1 -> 3" in capsys.readouterr().err
+
+
+def test_merge_keeps_reviewed_units_only_where_the_library_reports_none(monkeypatch, capsys):
+    reviewed = Catalog.from_dict({"model": "fake", "parameters": {
+        "b": {"dtype": "float64", "length": 1, "units": "1", "set_value": "equivalent"},
+        "k": {"dtype": "float64", "length": 1, "units": "m h-1", "set_value": "equivalent"},
+    }})
+    monkeypatch.setattr(probe, "load_catalog", lambda key: reviewed)
+    drafted = {
+        "b": {"dtype": "float64", "length": 1, "units": None, "set_value": "untested"},
+        "k": {"dtype": "float64", "length": 1, "units": "m s-1", "set_value": "untested"},
+    }
+    merged = probe.merge("fake", drafted)
+    assert merged["b"]["units"] == "1"                      # library reports none: reviewed
+    assert merged["k"]["units"] == "m s-1"                  # library reports one: library
+    err = capsys.readouterr().err
+    assert "b: units" not in err
+    assert "k: units changed 'm h-1' -> 'm s-1'" in err
