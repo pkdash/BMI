@@ -1,0 +1,32 @@
+{
+  "model": "smp",
+  "codec": "KeyValueConfig",
+  "library": "NOAA-OWP/SoilMoistureProfiles @ 87631bb src/bmi_soil_moisture_profile.cxx",
+  "note": "SMP also accepts the short keys (smcmax=, b=, satpsi=); config_key is the soil_params.* form that the sample configs use. A config that has both forms is not supported, because only one is edited. Probed with configs/config_conceptual.txt. soil_storage_model (a mode switch) and soil_storage_depth (geometry, kept equal to the coupled model's soil depth) are left out.",
+  "parameters": {
+    "smcmax": {
+      "dtype": "float64",
+      "length": "soil_params.smcmax",
+      "units": "1",
+      "config_key": "soil_params.smcmax",
+      "set_value": "untested",
+      "note": "one value per soil layer: 1 for the conceptual and topmodel storage models, one per layer for the layered model (config_layered.txt has 3). The length is the number of values already in the config, so a single number fills every layer and a list must match. A config value of 'bmi' means another module sets it at run time, so editing the config has no effect"
+    },
+    "b": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "1",
+      "config_key": "soil_params.b",
+      "set_value": "untested",
+      "note": "Clapp-Hornberger pore size distribution index"
+    },
+    "satpsi": {
+      "dtype": "float64",
+      "length": 1,
+      "units": "m",
+      "config_key": "soil_params.satpsi",
+      "set_value": "untested",
+      "note": "saturated capillary head"
+    }
+  }
+}
