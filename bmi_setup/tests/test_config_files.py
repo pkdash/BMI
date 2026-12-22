@@ -355,3 +355,164 @@ def test_open_config_dispatch(topmodel_dir, tmp_path):
     assert isinstance(open_config("KeyValueConfig", tmp_path / "c.txt"), KeyValueConfig)
     tm = open_config("TopmodelConfig", topmodel_dir / "topmod.run", topmodel_dir)
     assert tm.get("szm") == "0.032"
+
+
+# ----------------------------------------------------------------- LabeledLinesConfig
+from bmi_setup.config_files import LabeledLinesConfig, PointerConfig  # noqa: E402
+
+UEB_PARAM = Path(__file__).parent / "data" / "ueb_param.dat"
+UEB_KEYS = ["irad", "ireadalb", "tr", "ts", "ems", "cg", "z", "zo", "rho", "rhog", "lc", "ks",
+            "de", "avo", "anir0", "lans", "lang", "wlf", "rd1", "dnews", "emc", "alpha", "alphal",
+            "g", "uc", "as", "Bs", "lambda", "rimax", "wcoeff", "a", "c", "Zw"]
+
+
+def test_labeled_lines_round_trip_identical(tmp_path):
+    raw = UEB_PARAM.read_bytes()
+    assert b"\r\n" in raw and not raw.endswith(b"\n")           # CRLF, no final newline
+    cfg = LabeledLinesConfig.read(UEB_PARAM, header_lines=1)
+    assert cfg.keys() == UEB_KEYS
+    assert cfg.get("irad") == "1" and cfg.get("as") == "0.25" and cfg.get("Zw") == "2"
+    assert "lambda" in cfg and "Model" not in cfg
+    assert cfg.write_copy(tmp_path / "param.dat", tmp_path) == tmp_path / "param.dat"
+    assert (tmp_path / "param.dat").read_bytes() == raw
+
+
+def test_labeled_lines_set_keyword_key():
+    cfg = LabeledLinesConfig.read(UEB_PARAM, header_lines=1)
+    before = cfg.to_text().splitlines(keepends=True)
+    cfg.set("lambda", 0.1)
+    after = cfg.to_text().splitlines(keepends=True)
+    changed = [i for i, (a, b) in enumerate(zip(before, after)) if a != b]
+    assert len(before) == len(after) and len(changed) == 1
+    assert cfg.get("lambda") == "0.1"
+    assert after[changed[0]] == before[changed[0]].replace("0.857143", "0.1")
+
+
+def test_labeled_lines_set_changes_one_line():
+    text = "title\nalpha: first\n  1.5   trailing words\r\nbeta\n2\n"
+    cfg = LabeledLinesConfig(text, header_lines=1)
+    assert cfg.keys() == ["alpha", "beta"]                         # no ":" -> first token
+    cfg.set("alpha", 300)
+    assert cfg.to_text() == "title\nalpha: first\n  300   trailing words\r\nbeta\n2\n"
+    with pytest.raises(KeyError):
+        cfg.set("gamma", 1)
+    with pytest.raises(ValueError):
+        cfg.set("beta", "1 2")
+
+
+def test_labeled_lines_odd_pairs_rejected():
+    with pytest.raises(ValueError, match="pairs"):
+        LabeledLinesConfig("title\na: x\n1\nb: y\n", header_lines=1)
+    with pytest.raises(ValueError, match="twice"):
+        LabeledLinesConfig("title\na: x\n1\na: y\n2\n", header_lines=1)
+    with pytest.raises(ValueError, match="no value"):
+        LabeledLinesConfig("title\na: x\n   \nb: y\n2\n", header_lines=1)
+
+
+# ----------------------------------------------------------------- PointerConfig
+CONTROL = "UEB driver\r\n./ueb/param.dat\r\n./ueb/site.dat\r\n2009 10 01 0.0\r\n"
+
+
+@pytest.fixture
+def ueb_dir(tmp_path):
+    run = tmp_path / "run"
+    (run / "ueb").mkdir(parents=True)
+    (run / "ueb" / "control.dat").write_bytes(CONTROL.encode())
+    (run / "ueb" / "param.dat").write_bytes(UEB_PARAM.read_bytes())
+    return run
+
+
+def test_pointer_follows_line_2(ueb_dir):
+    cfg = PointerConfig.read(ueb_dir / "ueb" / "control.dat", LabeledLinesConfig, ueb_dir,
+                             line=2, header_lines=1)
+    assert cfg.inner_path == ueb_dir / "ueb" / "param.dat"
+    assert cfg.keys() == UEB_KEYS and cfg.get("rho") == "337"
+    cfg.set("rho", 300)
+    assert cfg.get("rho") == "300"
+    with pytest.raises(ValueError, match="line 9"):
+        PointerConfig.read(ueb_dir / "ueb" / "control.dat", LabeledLinesConfig, ueb_dir, line=9)
+    with pytest.raises(ValueError, match="line or key"):
+        PointerConfig.read(ueb_dir / "ueb" / "control.dat", LabeledLinesConfig, ueb_dir)
+
+
+def test_pointer_by_key(tmp_path):
+    (tmp_path / "params.txt").write_text("depth=1.0\n")
+    (tmp_path / "main.cfg").write_text("verbose=1\nparams_file=params.txt\n")
+    cfg = PointerConfig.read(tmp_path / "main.cfg", KeyValueConfig, tmp_path, key="params_file")
+    assert cfg.get("depth") == "1.0"
+    cfg.set("depth", 2.5)
+    out = tmp_path / "out"
+    out.mkdir()
+    cfg.write_copy(out / "main.cfg", tmp_path)
+    assert (out / "main.cfg").read_text() == f"verbose=1\nparams_file={out / 'params.txt'}\n"
+    assert (out / "params.txt").read_text() == "depth=2.5\n"
+
+
+def test_pointer_write_copy_points_at_new_file(ueb_dir, tmp_path):
+    cfg = PointerConfig.read(ueb_dir / "ueb" / "control.dat", LabeledLinesConfig, ueb_dir,
+                             line=2, header_lines=1)
+    cfg.set("lambda", 0.1)
+    dest = tmp_path / "copies" / "cat-1" / "control.dat"
+    dest.parent.mkdir(parents=True)
+    assert cfg.write_copy(dest, ueb_dir) == dest
+    lines = dest.read_bytes().decode().split("\r\n")
+    assert lines[1] == str(dest.parent / "param.dat")              # absolute, same line ending
+    assert dest.read_bytes().decode() == CONTROL.replace("./ueb/param.dat", lines[1])
+    edited = LabeledLinesConfig.read(dest.parent / "param.dat", header_lines=1)
+    assert edited.get("lambda") == "0.1" and edited.get("rho") == "337"
+    # the input files are untouched
+    assert (ueb_dir / "ueb" / "control.dat").read_bytes() == CONTROL.encode()
+    assert (ueb_dir / "ueb" / "param.dat").read_bytes() == UEB_PARAM.read_bytes()
+
+
+def test_pointer_rejects_whitespace_and_long_path(ueb_dir, tmp_path):
+    cfg = PointerConfig.read(ueb_dir / "ueb" / "control.dat", LabeledLinesConfig, ueb_dir,
+                             line=2, header_lines=1)
+    spaced = tmp_path / "My Runs"
+    spaced.mkdir()
+    with pytest.raises(ValueError, match="whitespace"):
+        cfg.write_copy(spaced / "control.dat", ueb_dir)
+    deep = tmp_path / ("d" * 120) / ("e" * 120)
+    deep.mkdir(parents=True)
+    with pytest.raises(ValueError, match="255"):
+        cfg.write_copy(deep / "control.dat", ueb_dir)
+    assert not (spaced / "control.dat").exists() and not (deep / "control.dat").exists()
+
+
+# ----------------------------------------------------------------- write_copy, open_config
+def test_write_copy_all_codecs(tmp_path, topmodel_dir):
+    (tmp_path / "cfe.txt").write_text(CFE)
+    kv = KeyValueConfig.read(tmp_path / "cfe.txt")
+    kv.set("refkdt", 2.0)
+    (tmp_path / "out").mkdir()
+    assert kv.write_copy(tmp_path / "out" / "cfe.txt", tmp_path) == tmp_path / "out" / "cfe.txt"
+    assert KeyValueConfig.read(tmp_path / "out" / "cfe.txt").get("refkdt") == "2.0"
+
+    (tmp_path / "noah.input").write_text(NOAH)
+    nml = NamelistConfig.read(tmp_path / "noah.input")
+    assert nml.write_copy(tmp_path / "out" / "noah.input", tmp_path) == \
+        tmp_path / "out" / "noah.input"
+    assert (tmp_path / "out" / "noah.input").read_text() == NOAH
+
+    top = TopmodelConfig.read(topmodel_dir / "topmod.run", topmodel_dir)
+    top.set("szm", 0.05)
+    dest = topmodel_dir / "case" / "topmod.run"
+    dest.parent.mkdir()
+    assert top.write_copy(dest, topmodel_dir) == dest
+    assert (dest.parent / "params.dat").read_text().split()[6] == "0.05"
+    assert TopmodelConfig.read(dest, topmodel_dir).params_file == "case/params.dat"
+
+
+def test_open_config_accepts_class_and_format_names(tmp_path, topmodel_dir):
+    (tmp_path / "cfe.txt").write_text(CFE)
+    for codec in ("KeyValueConfig", "key_value", KeyValueConfig):
+        assert open_config(codec, tmp_path / "cfe.txt").get("refkdt") == "1.0992179"
+    (tmp_path / "noah.input").write_text(NOAH)
+    assert isinstance(open_config("namelist", tmp_path / "noah.input"), NamelistConfig)
+    cfg = open_config("labeled_lines", UEB_PARAM, header_lines=1)
+    assert isinstance(cfg, LabeledLinesConfig) and cfg.get("irad") == "1"
+    assert open_config(LabeledLinesConfig, UEB_PARAM, header_lines=1).get("Zw") == "2"
+    assert open_config(TopmodelConfig, topmodel_dir / "topmod.run", topmodel_dir).get("szm") \
+        == "0.032"
+    with pytest.raises(KeyError, match="nope"):
+        open_config("nope", tmp_path / "cfe.txt")

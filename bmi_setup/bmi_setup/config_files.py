@@ -4,16 +4,22 @@ Each codec changes only the keys it is asked to change. Every other byte of the
 file (comments, ordering, spacing, unit suffixes, untouched lines) is written
 back exactly as it was read, so a diff of an edited config shows only the edit.
 
-| Codec             | Models    | Format                                            |
-|-------------------|-----------|---------------------------------------------------|
-| ``KeyValueConfig``| CFE, PET  | ``key=value`` lines; CFE values may end ``[unit]`` |
-| ``TopmodelConfig``| TOPMODEL  | ``.run`` file plus the positional ``params.dat``  |
-| ``NamelistConfig``| Noah-OWP  | Fortran namelist ``.input``                        |
+| Codec                | Format name      | Models    | Format                                   |
+|----------------------|------------------|-----------|------------------------------------------|
+| ``KeyValueConfig``   | ``key_value``    | CFE, PET  | ``key=value`` lines; values may end ``[unit]`` |
+| ``TopmodelConfig``   |                  | TOPMODEL  | ``.run`` file plus the positional ``params.dat`` |
+| ``NamelistConfig``   | ``namelist``     | Noah-OWP  | Fortran namelist ``.input``               |
+| ``LabeledLinesConfig``| ``labeled_lines``| UEB       | header, then label line / value line pairs |
 
-All three share the same small interface: ``read``, ``keys``, ``get``, ``set``,
-``to_text`` and ``write``. ``get`` returns the value as written in the file
-(a string, without any unit suffix); ``set`` accepts numbers, strings, booleans
-and sequences and formats them for that file type.
+All share the same small interface: ``read``, ``keys``, ``get``, ``set``,
+``to_text``, ``write`` and ``write_copy``. ``get`` returns the value as written
+in the file (a string, without any unit suffix); ``set`` accepts numbers,
+strings, booleans and sequences and formats them for that file type.
+``write_copy(dest, root)`` writes an edited copy for a run, with any file the
+config names written next to it (TOPMODEL's ``params.dat``).
+
+:class:`PointerConfig` wraps a codec when the init config only names the
+parameter file (UEB's ``control.dat`` names ``param.dat`` on line 2).
 """
 
 from __future__ import annotations
@@ -21,11 +27,12 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import List, Optional, Tuple, Union
+from typing import Any, List, Optional, Tuple, Union
 
 import numpy as np
 
-__all__ = ["KeyValueConfig", "NamelistConfig", "TopmodelConfig", "format_number", "open_config"]
+__all__ = ["KeyValueConfig", "LabeledLinesConfig", "NamelistConfig", "PointerConfig",
+           "TopmodelConfig", "format_number", "open_config"]
 
 PathLike = Union[str, "os.PathLike[str]"]
 
@@ -171,6 +178,10 @@ class KeyValueConfig:
             raise ValueError("no path given and the config was not read from a file")
         _write_text(dest, self.to_text())
         return dest
+
+    def write_copy(self, dest: PathLike, root: Optional[PathLike] = None) -> Path:
+        """Write the edited config to ``dest`` (``root`` is not needed for this format)."""
+        return self.write(dest)
 
 
 # --------------------------------------------------------------------------
@@ -377,6 +388,10 @@ class NamelistConfig:
         _write_text(dest, self.to_text())
         return dest
 
+    def write_copy(self, dest: PathLike, root: Optional[PathLike] = None) -> Path:
+        """Write the edited config to ``dest`` (``root`` is not needed for this format)."""
+        return self.write(dest)
+
 
 # --------------------------------------------------------------------------
 # TOPMODEL (.run file + positional params.dat)
@@ -543,15 +558,246 @@ class TopmodelConfig:
         _write_text(run_dest, self.run_text())
         return run_dest
 
+    def write_copy(self, dest: PathLike, root: Optional[PathLike] = None) -> Path:
+        """Write the ``.run`` file to ``dest`` and ``params.dat`` next to it.
 
-def open_config(codec: str, path: PathLike, workdir: Optional[PathLike] = None):
-    """Read ``path`` with the codec named ``codec`` (a class name in this module).
+        The copy's ``.run`` names the new ``params.dat`` relative to ``root``
+        (the working directory at ``initialize``) when it lies under it.
+        """
+        dest = Path(dest)
+        return self.write(dest, dest.parent / Path(self.params_file).name, root)
 
-    ``workdir`` is used by ``TopmodelConfig`` only (default: ``path``'s directory).
+
+# --------------------------------------------------------------------------
+# Label line / value line pairs (UEB param.dat)
+# --------------------------------------------------------------------------
+
+
+class LabeledLinesConfig:
+    """``header_lines`` lines to skip, then pairs of a label line and a value line.
+
+    The key is the label text before the first ``:`` (or its first token when
+    it has none); the value is the first token of the next line. ``set``
+    replaces only that token, so the rest of the value line, the labels and the
+    line endings (UEB's ``param.dat`` uses CRLF and has no final newline) stay
+    as they were. Trailing blank lines are allowed.
     """
-    cls = {"KeyValueConfig": KeyValueConfig, "NamelistConfig": NamelistConfig,
-           "TopmodelConfig": TopmodelConfig}[codec]
+
+    def __init__(self, text: str, path: Optional[PathLike] = None, header_lines: int = 1):
+        self.path = Path(path) if path is not None else None
+        self.header_lines = header_lines
+        self._lines: List[str] = text.splitlines(keepends=True)
+        self._index = self._parse()                        # key -> value line index
+
+    @classmethod
+    def read(cls, path: PathLike, header_lines: int = 1) -> "LabeledLinesConfig":
+        return cls(_read_text(path), path, header_lines)
+
+    def _parse(self) -> "dict[str, int]":
+        body = list(range(self.header_lines, len(self._lines)))
+        while body and not self._lines[body[-1]].strip():
+            body.pop()
+        if len(body) % 2:
+            raise ValueError(f"{self._where()}: expected label/value line pairs after "
+                             f"{self.header_lines} header line(s), got {len(body)} lines")
+        index = {}
+        for label_i, value_i in zip(body[0::2], body[1::2]):
+            label = self._lines[label_i].strip()
+            key = label.split(":", 1)[0].strip() if ":" in label else label.split()[0] \
+                if label else ""
+            if not key:
+                raise ValueError(f"{self._where()}: line {label_i + 1} has no label")
+            if not self._lines[value_i].strip():
+                raise ValueError(f"{self._where()}: {key!r} (line {value_i + 1}) has no value")
+            if key in index:
+                raise ValueError(f"{self._where()}: {key!r} appears twice")
+            index[key] = value_i
+        return index
+
+    def _where(self) -> str:
+        return str(self.path) if self.path is not None else "labeled-lines config"
+
+    def keys(self) -> List[str]:
+        return list(self._index)
+
+    def __contains__(self, key: str) -> bool:
+        return key in self._index
+
+    def _span(self, key: str) -> Tuple[int, int, int]:
+        if key not in self._index:
+            raise KeyError(f"{key!r} is not in this config")
+        i = self._index[key]
+        m = re.search(r"\S+", self._lines[i])
+        return i, m.start(), m.end()
+
+    def get(self, key: str) -> str:
+        i, start, end = self._span(key)
+        return self._lines[i][start:end]
+
+    def set(self, key: str, value) -> None:
+        text = value if isinstance(value, str) else format_number(value)
+        if not text or any(c.isspace() for c in text):
+            raise ValueError(f"invalid value for {key!r}: {text!r} (one token, no whitespace)")
+        i, start, end = self._span(key)
+        line = self._lines[i]
+        self._lines[i] = line[:start] + text + line[end:]
+
+    def to_text(self) -> str:
+        return "".join(self._lines)
+
+    def write(self, path: Optional[PathLike] = None) -> Path:
+        dest = Path(path) if path is not None else self.path
+        if dest is None:
+            raise ValueError("no path given and the config was not read from a file")
+        _write_text(dest, self.to_text())
+        return dest
+
+    def write_copy(self, dest: PathLike, root: Optional[PathLike] = None) -> Path:
+        """Write the edited config to ``dest`` (``root`` is not needed for this format)."""
+        return self.write(dest)
+
+
+# --------------------------------------------------------------------------
+# An init config that names the parameter file (UEB control.dat -> param.dat)
+# --------------------------------------------------------------------------
+
+
+class PointerConfig:
+    """The parameter file an init config points to, edited through another codec.
+
+    The pointer is line ``line`` (1-based; the whole line is the path) or the
+    ``key=value`` entry ``key`` of the main file. A relative path is relative
+    to ``workdir``, the model's working directory at ``initialize``.
+    ``keys``/``get``/``set`` act on the parameter file. :meth:`write_copy`
+    writes the edited parameter file next to the copied main file and points
+    the copy at it by absolute path, which the model reads with ``%s``-style
+    parsing: a path with whitespace, or a pointer line of 255 characters or
+    more (UEB's line buffer), is refused.
+    """
+
+    MAX_LINE = 255
+
+    def __init__(self, main_text: str, main_path: Optional[PathLike], inner: Any,
+                 inner_path: PathLike, line: Optional[int] = None, key: Optional[str] = None):
+        if (line is None) == (key is None):
+            raise ValueError("a pointer needs exactly one of line or key")
+        self.path = Path(main_path) if main_path is not None else None
+        self.main_text = main_text
+        self.inner = inner
+        self.inner_path = Path(inner_path)
+        self.line, self.key = line, key
+
+    @staticmethod
+    def _target(main_text: str, line: Optional[int], key: Optional[str], where: str) -> str:
+        if line is not None:
+            lines = main_text.splitlines()
+            if not 1 <= line <= len(lines) or not lines[line - 1].strip():
+                raise ValueError(f"{where}: line {line} does not name a file")
+            return lines[line - 1].strip()
+        cfg = KeyValueConfig(main_text)
+        if key not in cfg:
+            raise ValueError(f"{where}: no {key!r} entry names the parameter file")
+        return cfg.get(key)
+
+    @classmethod
+    def read(cls, path: PathLike, inner_cls, workdir: Optional[PathLike] = None, *,
+             line: Optional[int] = None, key: Optional[str] = None,
+             **inner_kw) -> "PointerConfig":
+        """Read ``path``, follow its pointer and read that file with ``inner_cls``."""
+        if (line is None) == (key is None):
+            raise ValueError("a pointer needs exactly one of line or key")
+        main_text = _read_text(path)
+        target = Path(cls._target(main_text, line, key, str(path)))
+        base = Path(workdir) if workdir is not None else Path(path).resolve().parent
+        inner_path = target if target.is_absolute() else base / target
+        if isinstance(inner_cls, str):
+            inner = open_config(inner_cls, inner_path, workdir, **inner_kw)
+        elif inner_cls is TopmodelConfig:
+            inner = inner_cls.read(inner_path, workdir)
+        else:
+            inner = inner_cls.read(inner_path, **inner_kw)
+        return cls(main_text, path, inner, inner_path, line, key)
+
+    def keys(self) -> List[str]:
+        return list(self.inner.keys())
+
+    def __contains__(self, key: str) -> bool:
+        # The codec interface is read/keys/get/set/write; __contains__ is optional.
+        if hasattr(type(self.inner), "__contains__"):
+            return key in self.inner
+        return key in self.inner.keys()
+
+    def get(self, key: str) -> str:
+        return self.inner.get(key)
+
+    def set(self, key: str, value, **kw) -> None:
+        self.inner.set(key, value, **kw)
+
+    def to_text(self) -> str:
+        """The parameter file's text (the main file is :attr:`main_text`)."""
+        return self.inner.to_text()
+
+    def write(self, path: Optional[PathLike] = None) -> Path:
+        """Write the parameter file back (to ``path`` if given); the main file is not changed."""
+        return self.inner.write(path if path is not None else self.inner_path)
+
+    def _pointed(self, target: str) -> str:
+        """The main file's text with the pointer replaced by ``target``."""
+        if self.line is not None:
+            lines = self.main_text.splitlines(keepends=True)
+            old = lines[self.line - 1]
+            body = old.rstrip("\r\n")
+            lead = body[:len(body) - len(body.lstrip())]
+            lines[self.line - 1] = lead + target + old[len(body):]
+            if len(lead + target) >= self.MAX_LINE:
+                raise ValueError(f"the pointer line would be {len(lead + target)} characters; "
+                                 f"it must be shorter than {self.MAX_LINE} ({target})")
+            return "".join(lines)
+        cfg = KeyValueConfig(self.main_text)
+        cfg.set(self.key, target)
+        return cfg.to_text()
+
+    def write_copy(self, dest: PathLike, root: Optional[PathLike] = None) -> Path:
+        """Write the parameter file next to ``dest`` and the main file to ``dest``, pointing at it."""
+        dest = Path(dest)
+        inner_dest = (dest.parent / self.inner_path.name).resolve()
+        target = str(inner_dest)
+        if any(c.isspace() for c in target):
+            raise ValueError(f"the model reads this path with %s, so it cannot contain "
+                             f"whitespace: {target}")
+        if inner_dest == dest.resolve():
+            raise ValueError(f"the parameter file and the main file would both be {dest}")
+        text = self._pointed(target)                     # checks the line length first
+        if hasattr(self.inner, "write_copy"):
+            self.inner.write_copy(inner_dest, root)
+        else:
+            self.inner.write(inner_dest)
+        _write_text(dest, text)
+        return dest
+
+
+_CODECS = {"KeyValueConfig": KeyValueConfig, "NamelistConfig": NamelistConfig,
+           "TopmodelConfig": TopmodelConfig, "LabeledLinesConfig": LabeledLinesConfig,
+           "key_value": KeyValueConfig, "namelist": NamelistConfig,
+           "labeled_lines": LabeledLinesConfig}
+
+
+def open_config(codec: Union[str, type], path: PathLike, workdir: Optional[PathLike] = None,
+                **kw):
+    """Read ``path`` with ``codec``: a codec class, its name, or a format name.
+
+    Format names are ``key_value``, ``namelist`` and ``labeled_lines``. ``workdir``
+    is used by ``TopmodelConfig`` only (default: ``path``'s directory); other
+    keywords go to the codec's ``read`` (``header_lines`` for ``labeled_lines``).
+    """
+    if isinstance(codec, str):
+        if codec not in _CODECS:
+            raise KeyError(f"unknown config codec {codec!r}; expected a codec class or one of "
+                           f"{', '.join(sorted(_CODECS))}")
+        cls = _CODECS[codec]
+    else:
+        cls = codec
     if cls is TopmodelConfig:
         return cls.read(path, workdir)
-    return cls.read(path)
+    return cls.read(path, **kw)
 

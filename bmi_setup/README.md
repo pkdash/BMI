@@ -277,15 +277,33 @@ it has no header fields (`codec`, `library`), and its `_draft` and
 
 ## Config codecs
 
-`KeyValueConfig` (CFE, PET, SMP, SFT, LASAM), `NamelistConfig` (Noah-OWP) and `TopmodelConfig`
-(the `.run` file plus `params.dat`) share one interface: `read`, `keys`, `get`,
-`set`, `to_text`, `write`.
+The codecs share one interface: `read`, `keys`, `get`, `set`, `to_text`,
+`write` and `write_copy(dest, root)`, which writes an edited copy for a run.
+
+| Codec | Format name | Format |
+|---|---|---|
+| `KeyValueConfig` | `key_value` | `key=value` lines (CFE, PET, SMP, SFT, LASAM) |
+| `NamelistConfig` | `namelist` | Fortran namelist (Noah-OWP) |
+| `TopmodelConfig` | | the `.run` file plus `params.dat`; `write_copy` writes `params.dat` next to the copy |
+| `LabeledLinesConfig` | `labeled_lines` | `header_lines` lines to skip, then label line / value line pairs (UEB `param.dat`) |
 
 - They change only the value of the keys you set. Comments, ordering, spacing,
   CFE and SFT unit suffixes, untouched lines and `\r\n` line endings are written back
   byte-for-byte.
 - Numbers are written with `repr`, which reads back as exactly the same double
   in C and Fortran.
+- `LabeledLinesConfig`: the key is the label text before the first `:` (or the
+  label's first token); the value is the first token of the next line, and `set`
+  replaces only that token.
+- `PointerConfig` handles an init config that only names the parameter file
+  (UEB: line 2 of `control.dat` names `param.dat`):
+  `PointerConfig.read(path, LabeledLinesConfig, workdir, line=2, header_lines=1)`
+  (or `key="params_file"` for a `key=value` entry). `keys`/`get`/`set` act on the
+  parameter file; `write_copy(dest, root)` writes it next to `dest` and points the
+  copied main file at it by absolute path. Paths with whitespace, and pointer lines
+  of 255 characters or more, are refused, because such models read them with `%s`.
+- `open_config(codec, path, workdir=None, **kw)` takes a codec class, a class name
+  or a format name.
 - Noah's parameter tables (`*.TBL`) are not covered.
 
 ## Tests

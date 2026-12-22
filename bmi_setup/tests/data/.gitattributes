@@ -1,0 +1,2 @@
+# Fixtures are compared byte for byte (UEB param.dat has CRLF and no final newline).
+* -text
